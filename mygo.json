@@ -1,0 +1,27 @@
+{
+  "name": "Bloc de notas",
+  "slug": "notepad-go",
+  "identifier": "dev.notepadgo.Notepad",
+  "version": "1.0.0",
+  "copyright": "Copyright © 2026 notepad-go contributors",
+  "license": "MIT",
+  "icon": "resources/icon.png",
+  "out": "build",
+  "fileAssociations": [
+    { "ext": ["txt"], "name": "Documento de texto", "mimeType": "text/plain" },
+    { "ext": ["md"], "name": "Documento Markdown", "mimeType": "text/markdown" }
+  ],
+  "macos": {
+    "minimumSystemVersion": "13.0"
+  },
+  "windows": {
+    "displayName": "Bloc de notas"
+  },
+  "linux": {
+    "maintainer": "notepad-go contributors",
+    "comment": "Editor de texto y Markdown con pestañas y autoguardado",
+    "categories": ["Utility", "TextEditor"],
+    "webview": false,
+    "formats": []
+  }
+}

@@ -1,0 +1,73 @@
+name: Linux Flatpak (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-latest
+    env:
+      GOFLAGS: -tags=mygo_nowwebview
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Tests
+        run: go test ./...
+
+      - name: Vet
+        run: |
+          go vet ./...
+          go tool mygo vet .
+
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+
+      - name: Install GNOME runtime and SDK
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.gnome.Platform//48 org.gnome.Sdk//48
+
+      - name: Build Linux binary with MyGo
+        run: go tool mygo build -platform linux/amd64
+
+      - name: Stage Flatpak sources
+        run: |
+          set -euo pipefail
+          mkdir -p packaging/flatpak/files
+          cp build/linux-amd64/notepad-go packaging/flatpak/files/notepad-go
+          cp packaging/flatpak/dev.notepadgo.Notepad.desktop packaging/flatpak/files/
+          cp packaging/flatpak/dev.notepadgo.Notepad.metainfo.xml packaging/flatpak/files/
+          cp packaging/flatpak/notepad-go-256.png packaging/flatpak/files/notepad-go-256.png
+          cp packaging/flatpak/notepad-go-512.png packaging/flatpak/files/notepad-go-512.png
+          cp resources/icon.png packaging/flatpak/files/icon.png
+          chmod +x packaging/flatpak/files/notepad-go
+
+      - name: Build Flatpak bundle
+        run: |
+          flatpak-builder --user --disable-rofiles-fuse --force-clean \
+            --repo=packaging/flatpak/repo \
+            packaging/flatpak/build-dir \
+            packaging/flatpak/dev.notepadgo.Notepad.yml
+          flatpak build-bundle packaging/flatpak/repo notepad-go-linux-amd64.flatpak dev.notepadgo.Notepad
+
+      - name: Verify Flatpak metadata
+        run: |
+          flatpak install --user -y --noninteractive notepad-go-linux-amd64.flatpak
+          flatpak info --user dev.notepadgo.Notepad
+
+      - name: Upload Flatpak
+        uses: actions/upload-artifact@v7
+        with:
+          name: notepad-go-linux-amd64-flatpak
+          path: notepad-go-linux-amd64.flatpak
+          if-no-files-found: error

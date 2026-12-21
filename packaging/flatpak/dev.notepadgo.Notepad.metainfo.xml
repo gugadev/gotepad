@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.notepadgo.Notepad</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Bloc de notas</name>
+  <summary>Editor de texto y Markdown con pestañas y autoguardado</summary>
+  <description>
+    <p>
+      Un clon del Bloc de notas de Windows 11 construido en Go con la interfaz
+      nativa de MyGo. Incluye pestañas, tema claro y oscuro sincronizado con el
+      sistema, tamaño de fuente ajustable, vista previa de Markdown y
+      recuperación automática de borradores.
+    </p>
+    <p>
+      Los archivos .txt y .md se abren y guardan con diálogos del sistema.
+      Los borradores se conservan al cerrar la aplicación y se avisa antes de
+      sobrescribir un archivo modificado por otro programa.
+    </p>
+  </description>
+  <developer_name>notepad-go contributors</developer_name>
+  <launchable type="desktop-id">dev.notepadgo.Notepad.desktop</launchable>
+  <provides>
+    <binary>notepad-go</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+    <category>TextEditor</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

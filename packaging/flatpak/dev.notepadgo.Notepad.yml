@@ -1,0 +1,28 @@
+app-id: dev.notepadgo.Notepad
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: notepad-go
+
+finish-args:
+  # Native GTK 4 window, Wayland or X11, with GPU-accelerated rendering.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+
+modules:
+  - name: notepad-go
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 notepad-go /app/bin/notepad-go
+      - install -Dm644 dev.notepadgo.Notepad.desktop /app/share/applications/dev.notepadgo.Notepad.desktop
+      - install -Dm644 dev.notepadgo.Notepad.metainfo.xml /app/share/metainfo/dev.notepadgo.Notepad.metainfo.xml
+      - install -Dm644 notepad-go-256.png /app/share/icons/hicolor/256x256/apps/dev.notepadgo.Notepad.png
+      - install -Dm644 notepad-go-512.png /app/share/icons/hicolor/512x512/apps/dev.notepadgo.Notepad.png
+      - install -Dm644 icon.png /app/share/icons/hicolor/1024x1024/apps/dev.notepadgo.Notepad.png
+    sources:
+      # Staged by .github/workflows/linux-flatpak.yml:
+      # the MyGo Linux binary built from this checkout plus desktop metadata.
+      - type: dir
+        path: files

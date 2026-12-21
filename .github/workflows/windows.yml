@@ -1,0 +1,46 @@
+name: Windows (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Arquitectura de Windows"
+        type: choice
+        default: amd64
+        options:
+          - amd64
+          - arm64
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GOFLAGS: -tags=mygo_nowwebview
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Tests
+        run: go test ./...
+
+      - name: Vet
+        run: |
+          go vet ./...
+          go tool mygo vet .
+
+      - name: Build executable and installer
+        run: go tool mygo build -platform "windows/${{ inputs.arch }}"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: notepad-go-windows-${{ inputs.arch }}
+          path: build/windows-${{ inputs.arch }}/
+          if-no-files-found: error

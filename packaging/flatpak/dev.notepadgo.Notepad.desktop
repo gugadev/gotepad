@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Bloc de notas
+Name[en]=Notepad
+Comment=Editor de texto y Markdown con pestañas y autoguardado
+Comment[en]=Text and Markdown editor with tabs and autosave
+Exec=notepad-go %U
+Icon=dev.notepadgo.Notepad
+Terminal=false
+Categories=Utility;TextEditor;
+StartupWMClass=notepad-go
+MimeType=text/plain;text/markdown;
