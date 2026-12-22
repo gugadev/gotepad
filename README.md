@@ -5,6 +5,19 @@ Clon del Bloc de notas de Windows 11 escrito en **Go** con la interfaz
 WebView ni ningún framework web: la ventana, los controles y el editor se
 dibujan con el toolkit nativo de MyGo.
 
+## Capturas de pantalla
+
+Las capturas muestran el mismo documento Markdown en vista dividida, con el
+editor y la vista previa nativa abiertos a la vez.
+
+### Tema claro
+
+![Bloc de notas en tema claro con un documento Markdown de ejemplo](screenshots/notepad-light.png)
+
+### Tema oscuro
+
+![Bloc de notas en tema oscuro con un documento Markdown de ejemplo](screenshots/notepad-dark.png)
+
 ## Funcionalidades
 
 - **Barra de título estilo Windows 11 Notepad**: icono de la aplicación
