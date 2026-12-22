@@ -53,6 +53,17 @@ func (e *testEnv) typeText(s string) {
 	e.tt.Frame()
 }
 
+func (e *testEnv) closeTabUI(t *testing.T, title string) {
+	t.Helper()
+	if err := e.tt.Hover(title); err != nil {
+		t.Fatalf("hover tab %q: %v", title, err)
+	}
+	if err := e.tt.Click("Cerrar pestaña"); err != nil {
+		t.Fatalf("click close tab: %v (texts %q)", err, e.tt.Texts())
+	}
+	e.tt.Frame()
+}
+
 func readFileString(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -322,10 +333,7 @@ func TestDirtyClosePromptCancelAndDiscard(t *testing.T) {
 	e := newDefaultEnv(t)
 	e.focusEditor(t)
 	e.typeText("borrador")
-	if err := e.tt.Click("Cerrar pestaña"); err != nil {
-		t.Fatalf("click close tab: %v", err)
-	}
-	e.tt.Frame()
+	e.closeTabUI(t, "Sin título")
 	if !e.tt.HasText("¿Guardar cambios en “Sin título”?") {
 		t.Fatalf("close prompt not shown: %q", e.tt.Texts())
 	}
@@ -343,10 +351,7 @@ func TestDirtyClosePromptCancelAndDiscard(t *testing.T) {
 		t.Errorf("active tab index after cancel = %d", e.app.activeIndex.Peek())
 	}
 
-	if err := e.tt.Click("Cerrar pestaña"); err != nil {
-		t.Fatal(err)
-	}
-	e.tt.Frame()
+	e.closeTabUI(t, "Sin título")
 	if err := e.tt.Click("Descartar"); err != nil {
 		t.Fatal(err)
 	}
@@ -375,10 +380,7 @@ func TestClosePromptSavesToExistingFile(t *testing.T) {
 	e := newTestEnv(t, ws)
 	e.focusEditor(t)
 	e.typeText(" mundo")
-	if err := e.tt.Click("Cerrar pestaña"); err != nil {
-		t.Fatal(err)
-	}
-	e.tt.Frame()
+	e.closeTabUI(t, "nota.txt")
 	if err := e.tt.Click("Guardar"); err != nil {
 		t.Fatalf("click Guardar: %v (%q)", err, e.tt.Texts())
 	}

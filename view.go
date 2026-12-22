@@ -14,7 +14,7 @@ import (
 	preview "notepad-go/internal/markdown"
 )
 
-const titleBarHeight = 40
+const titleBarHeight = 42
 
 var (
 	pageStyle = s.Of(
@@ -24,9 +24,9 @@ var (
 		s.Background(s.Palette.Background),
 	)
 
-	// Chrome surfaces are slightly darker than the document in the dark
-	// theme, as in a modern note editor, and quietly lighter in light mode.
-	chromeBg     = s.LightDark(s.Hex("#f3f3f3"), s.Hex("#1f1f1f"))
+	// Keep the tab/title row distinct from the lighter toolbar, as in Windows
+	// 11 Notepad. The active tab remains lighter than this strip in both modes.
+	chromeBg     = s.LightDark(s.Hex("#e7e7e7"), s.Hex("#171717"))
 	toolbarBg    = s.LightDark(s.Hex("#f7f7f7"), s.Hex("#202020"))
 	statusBg     = s.LightDark(s.Hex("#efefef"), s.Hex("#1c1c1c"))
 	activeTabBg  = s.LightDark(s.Hex("#ffffff"), s.Hex("#2d2d2d"))
@@ -36,7 +36,8 @@ var (
 
 	tabListStyle = s.Of(
 		s.Direction(s.Horizontal),
-		s.Align(s.Center),
+		s.Align(s.End),
+		s.Height(s.Fill),
 		s.Gap(4),
 		s.MinWidth(0),
 		s.Overflow(s.ScrollX),
@@ -45,24 +46,32 @@ var (
 	tabStyle = s.Of(
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
-		s.Gap(6),
-		s.Height(30),
-		s.Padding(0, 10),
-		s.Radius(7),
+		s.Gap(8),
+		s.Height(34),
+		s.Padding(0, 12),
+		s.Radius(8, 8, 0, 0),
 		s.NoShrink(true),
 		s.Cursor(s.CursorPointer),
 		s.Background(s.Transparent),
 		s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
-		s.Checked(s.Background(activeTabBg), s.TextColor(s.Palette.Text)),
+		s.Checked(s.Background(activeTabBg), s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)),
 	)
 
 	tabTitleStyle = s.Of(
 		s.FontSize(13),
 		s.SingleLine(true),
-		s.MaxWidth(170),
+		s.MaxWidth(260),
 		s.Overflow(s.Clip),
+	)
+
+	tabIndicatorStyle = s.Of(
+		s.Width(16),
+		s.Height(18),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.NoShrink(true),
 	)
 
 	tabDotStyle = s.Of(
@@ -84,7 +93,10 @@ var (
 
 	addTabStyle = s.Of(
 		s.Width(28),
-		s.Height(28),
+		s.Height(34),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.AlignSelf(s.End),
 		s.Padding(0),
 		s.Radius(7),
 		s.NoShrink(true),
@@ -291,13 +303,21 @@ func (a *app) titleBar() {
 			s.Direction(s.Horizontal),
 			s.Width(s.Fill),
 			s.Align(s.Center),
-			s.Gap(4),
+			s.Gap(8),
 			s.Height(max(b.Height, titleBarHeight)),
-			s.Padding(0, b.Right+6, 0, b.Left+6),
+			s.Padding(0, b.Right+8, 0, b.Left+12),
 			s.Background(chromeBg),
 			s.NoShrink(true),
 		)
 	})).Children(func() {
+		// Standalone application icon at the left, as in Windows 11 Notepad.
+		// It must be made before TabsBase creates its list in this row.
+		if appLogo != nil {
+			ui.Image(appLogo).Style(s.Width(20), s.Height(20))
+		} else {
+			ui.Icon(iconNote).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+		}
+		ui.Box().Style(s.Width(2))
 		tabs := ui.TabsBase(a.activeIndex)
 		tabs.OnClose(func(i int) { a.closeTabFromTabs(i) })
 		tabs.Reorder(func(from, to int) {
@@ -306,7 +326,7 @@ func (a *app) titleBar() {
 			}
 		})
 		tabs.List.Style(tabListStyle, s.MaxWidth(func() float32 {
-			return max(size.Get().Width-180, 160)
+			return max(size.Get().Width-210, 160)
 		})).
 			ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: 3, ThumbWidth: 3}).
 			Children(func() {
@@ -331,20 +351,25 @@ func (a *app) titleBar() {
 					}
 					return items
 				}, func(t tabItem) string { return t.ID }, func(t tabItem) {
-					tabs.Tab().Label(t.Title).Tooltip(t.Tooltip).Style(tabStyle).Children(func() {
-						if t.Conflict {
-							ui.Icon(iconNote).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.Danger))
-						} else {
-							ui.Icon(iconNote).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.Accent))
-						}
+					hovered := ui.NewSignal(false)
+					tabs.Tab().Label(t.Title).Tooltip(t.Tooltip).Style(tabStyle).
+						OnHover(func(in bool) { hovered.Set(in) }).Children(func() {
 						ui.Text(t.Title).Style(tabTitleStyle)
-						if t.Conflict {
-							ui.Box().Style(tabDotStyle, s.Background(s.Palette.Danger))
-						} else if t.Dirty {
-							ui.Box().Style(tabDotStyle, s.Background(s.Palette.Accent))
-						}
-						tabs.CloseButton().Label("Cerrar pestaña").Tooltip("Cerrar pestaña").Style(closeButtonStyle).Children(func() {
-							ui.Icon(iconClose).Style(s.Width(12), s.Height(12))
+						ui.Box().Style(tabIndicatorStyle).Children(func() {
+							ui.Show(func() bool { return hovered.Get() }, func() {
+								tabs.CloseButton().Label("Cerrar pestaña").Tooltip("Cerrar pestaña").
+									Style(closeButtonStyle).Children(func() {
+									ui.Icon(iconClose).Style(s.Width(12), s.Height(12))
+								})
+							}, func() {
+								ui.Show(func() bool { return t.Conflict }, func() {
+									ui.Box().Style(tabDotStyle, s.Background(s.Palette.Danger))
+								}, func() {
+									ui.Show(func() bool { return t.Dirty }, func() {
+										ui.Box().Style(tabDotStyle, s.Background(s.Palette.TextMuted))
+									})
+								})
+							})
 						})
 					})
 				})

@@ -2,6 +2,17 @@ package main
 
 import "github.com/egoist/mygo/ui"
 
+// appLogo is the square app icon from resources/icon.png, decoded once for
+// the standalone icon at the left of the title bar. It falls back to the
+// monochrome note icon if decoding ever fails.
+var appLogo = func() *ui.Bitmap {
+	bmp, err := ui.DecodeBitmapScaled(iconPNG, 64)
+	if err != nil {
+		return nil
+	}
+	return bmp
+}()
+
 // The interface icons are small monochrome SVGs in the Lucide style. ui.Icon
 // paints them in the surrounding text color, so they follow light, dark and
 // disabled states automatically.

@@ -7,10 +7,14 @@ dibujan con el toolkit nativo de MyGo.
 
 ## Funcionalidades
 
-- **Interfaz tipo editor moderno**: barra de título propia con pestañas
-  integradas y controles nativos de ventana, barra de herramientas con menús
-  `Archivo`, `Editar` y `Ver`, y barra de estado con posición, palabras,
-  autoguardado, codificación, modo y zoom.
+- **Barra de título estilo Windows 11 Notepad**: icono de la aplicación
+  independiente a la izquierda, pestañas integradas con la activa pegada a la
+  barra de herramientas, esquinas superiores redondeadas, indicador gris de
+  cambios, botón `+` y controles nativos de ventana. El botón de cerrar de cada
+  pestaña aparece al pasar el ratón.
+- **Interfaz tipo editor moderno**: barra de herramientas con menús `Archivo`,
+  `Editar` y `Ver`, y barra de estado con posición, palabras, autoguardado,
+  codificación, modo y zoom.
 - **Tema claro y oscuro** con opción **Sistema** por defecto, sincronizada con
   el tema del sistema operativo. Se puede cambiar desde `Ver > Tema`.
 - **Pestañas**: crear, cerrar (con confirmación si hay cambios), cambiar y
