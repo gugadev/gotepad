@@ -1,4 +1,4 @@
-# Bloc de notas (notepad-go)
+# gotepad
 
 Clon del Bloc de notas de Windows 11 escrito en **Go** con la interfaz
 **nativa de MyGo** (`github.com/egoist/mygo/ui`). No usa HTML, JavaScript,
