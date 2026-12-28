@@ -9,12 +9,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
+	"github.com/egoist/mygo"
+
 	"notepad-go/internal/appearance"
 	"notepad-go/internal/documents"
 	preview "notepad-go/internal/markdown"
 )
 
-const titleBarHeight = 42
+const titleBarHeight = 46
 
 var (
 	pageStyle = s.Of(
@@ -24,21 +26,29 @@ var (
 		s.Background(s.Palette.Background),
 	)
 
-	// Keep the tab/title row distinct from the lighter toolbar, as in Windows
-	// 11 Notepad. The active tab remains lighter than this strip in both modes.
-	chromeBg     = s.LightDark(s.Hex("#e7e7e7"), s.Hex("#171717"))
-	toolbarBg    = s.LightDark(s.Hex("#f7f7f7"), s.Hex("#202020"))
-	statusBg     = s.LightDark(s.Hex("#efefef"), s.Hex("#1c1c1c"))
-	activeTabBg  = s.LightDark(s.Hex("#ffffff"), s.Hex("#2d2d2d"))
-	segTrackBg   = s.LightDark(s.Hex("#e9e9e9"), s.Hex("#2b2b2b"))
-	segActiveBg  = s.LightDark(s.Hex("#ffffff"), s.Hex("#3a3a3a"))
-	dividerColor = s.LightDark(s.Hex("#e2e2e2"), s.Hex("#333333"))
+	// Palette inspired by Windows 11 Notepad and matched to the Rust/GPUI
+	// version: soft sky-blue title bar in light mode, connected active tab
+	// and menu toolbar, quiet editor surface, and matching dark mode.
+	chromeBg        = s.LightDark(s.Hex("#cbdded"), s.Hex("#181818"))
+	toolbarBg       = s.LightDark(s.Hex("#f0f5fb"), s.Hex("#242424"))
+	statusBg        = s.LightDark(s.Hex("#f2f4fa"), s.Hex("#1c1c1c"))
+	activeTabBg     = s.LightDark(s.Hex("#f0f5fb"), s.Hex("#242424"))
+	activeTabBorder = s.LightDark(s.Hex("#bfcfdd"), s.Hex("#474747"))
+	segTrackBg      = s.LightDark(s.Hex("#e9e9e9"), s.Hex("#2b2b2b"))
+	segActiveBg     = s.LightDark(s.Hex("#ffffff"), s.Hex("#3d3d3d"))
+	dividerColor    = s.LightDark(s.Hex("#d9e2ec"), s.Hex("#333333"))
+	dangerSoftBg    = s.LightDark(s.Hex("#fdf2f1"), s.Hex("#3a211e"))
+	dangerBorder    = s.LightDark(s.Hex("#f1b9b3"), s.Hex("#6e3a35"))
+	dangerText      = s.LightDark(s.Hex("#a4261a"), s.Hex("#ffb4ab"))
+	warningSoftBg   = s.LightDark(s.Hex("#fff8e8"), s.Hex("#352c18"))
+	warningBorder   = s.LightDark(s.Hex("#f1d99b"), s.Hex("#5d4b23"))
+	warningText     = s.LightDark(s.Hex("#6b5200"), s.Hex("#f3d38a"))
 
 	tabListStyle = s.Of(
 		s.Direction(s.Horizontal),
 		s.Align(s.End),
 		s.Height(s.Fill),
-		s.Gap(4),
+		s.Gap(2),
 		s.MinWidth(0),
 		s.Overflow(s.ScrollX),
 	)
@@ -46,23 +56,30 @@ var (
 	tabStyle = s.Of(
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
-		s.Gap(8),
+		s.Gap(7),
 		s.Height(34),
-		s.Padding(0, 12),
-		s.Radius(8, 8, 0, 0),
+		s.Padding(0, 8, 0, 12),
+		s.Radius(7, 7, 0, 0),
 		s.NoShrink(true),
 		s.Cursor(s.CursorPointer),
 		s.Background(s.Transparent),
 		s.TextColor(s.Palette.TextMuted),
+		s.BorderWidth(1, 1, 0, 1),
+		s.BorderColor(s.Transparent),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
-		s.Checked(s.Background(activeTabBg), s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)),
+		s.Checked(
+			s.Background(activeTabBg),
+			s.BorderColor(activeTabBorder),
+			s.TextColor(s.Palette.Text),
+			s.FontWeight(s.Semibold),
+		),
 	)
 
 	tabTitleStyle = s.Of(
-		s.FontSize(13),
+		s.FontSize(12.5),
 		s.SingleLine(true),
-		s.MaxWidth(260),
+		s.MaxWidth(230),
 		s.Overflow(s.Clip),
 	)
 
@@ -119,7 +136,7 @@ var (
 		s.Width(s.Fill),
 		s.Align(s.Center),
 		s.Gap(4),
-		s.Height(32),
+		s.Height(34),
 		s.Padding(0, 8),
 		s.Background(toolbarBg),
 		s.BorderWidth(0, 0, 1, 0),
@@ -161,24 +178,27 @@ var (
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
 		s.Gap(2),
+		s.Padding(2),
+		s.Radius(7),
+		s.Background(segTrackBg),
 		s.NoShrink(true),
 	)
 
 	modeButtonStyle = s.Of(
 		s.Width(26),
-		s.Height(26),
+		s.Height(22),
 		s.Padding(0),
-		s.Radius(6),
+		s.Radius(5),
 		s.NoShrink(true),
 		s.BorderWidth(0),
 		s.Background(s.Transparent),
 		s.TextColor(s.Palette.TextMuted),
-		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Hover(s.TextColor(s.Palette.Text)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 	)
 
 	modeButtonActiveStyle = s.Of(
-		s.Background(s.Palette.Surface),
+		s.Background(segActiveBg),
 		s.TextColor(s.Palette.Text),
 	)
 
@@ -227,11 +247,38 @@ var (
 		s.Width(s.Fill),
 		s.Align(s.Center),
 		s.Gap(10),
-		s.Height(28),
+		s.Height(26),
 		s.Padding(0, 10),
 		s.Background(statusBg),
 		s.BorderWidth(1, 0, 0, 0),
 		s.BorderColor(dividerColor),
+	)
+
+	bannerStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Gap(10),
+		s.Padding(9, 16),
+		s.BorderWidth(0, 0, 1, 0),
+		s.NoShrink(true),
+	)
+
+	bannerTextColStyle = s.Of(
+		s.Direction(s.Vertical),
+		s.Grow(1),
+		s.MinWidth(0),
+		s.Gap(2),
+	)
+
+	emptyPreviewStyle = s.Of(
+		s.Direction(s.Vertical),
+		s.Grow(1),
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Gap(8),
 	)
 
 	statusTextStyle = s.Of(
@@ -278,6 +325,14 @@ func (a *app) view() {
 	ui.Watch(a.activeIndex.Get, func(i int, _ int) {
 		if a.ws.ActiveIndex() != i && a.ws.SetActiveIndex(i) {
 			a.touch()
+		}
+	})
+	ui.Watch(a.wordWrap.Get, func(wrap bool, _ bool) {
+		for _, d := range a.docs {
+			if d.st.SoftWrap != wrap {
+				d.st.SoftWrap = wrap
+				d.st.Refresh()
+			}
 		}
 	})
 
@@ -344,7 +399,7 @@ func (a *app) titleBar() {
 							ID:       d.ID,
 							Title:    d.Title(),
 							Tooltip:  tip,
-							Dirty:    d.Modified() || d.Path == "",
+							Dirty:    d.Modified(),
 							Active:   d.ID == active,
 							Conflict: d.Conflict,
 						})
@@ -366,7 +421,7 @@ func (a *app) titleBar() {
 									ui.Box().Style(tabDotStyle, s.Background(s.Palette.Danger))
 								}, func() {
 									ui.Show(func() bool { return t.Dirty }, func() {
-										ui.Box().Style(tabDotStyle, s.Background(s.Palette.TextMuted))
+										ui.Box().Style(tabDotStyle, s.Background(s.Palette.Accent))
 									})
 								})
 							})
@@ -394,6 +449,13 @@ func (a *app) fileMenu(m *ui.Menu) {
 	m.Item("Guardar como…").Shortcut(ui.Cmd|ui.Shift, ui.KeyS).OnClick(a.saveAsActive)
 	m.Separator()
 	m.Item("Cerrar pestaña").Shortcut(ui.Cmd, ui.KeyW).OnClick(a.closeActiveTab)
+	m.Item("Salir").OnClick(func() {
+		if a.win != nil {
+			a.win.Close()
+		} else {
+			mygo.App.Quit()
+		}
+	})
 }
 
 func (a *app) runEditorCommand(cmd editor.Command) {
@@ -415,6 +477,8 @@ func (a *app) editMenu(m *ui.Menu) {
 
 func (a *app) viewMenu(m *ui.Menu) {
 	mode := appearance.Mode(a.themeMode.Peek())
+	m.Item("Ajuste de línea").Checked(a.ws.WordWrap()).Shortcut(ui.Alt, ui.KeyZ).OnClick(a.toggleWordWrap)
+	m.Separator()
 	m.Submenu("Tema", func(m *ui.Menu) {
 		m.Item("Sistema").Radio(mode == appearance.System).OnClick(func() { a.setThemeMode(appearance.System) })
 		m.Item("Claro").Radio(mode == appearance.Light).OnClick(func() { a.setThemeMode(appearance.Light) })
@@ -448,6 +512,8 @@ func (a *app) workArea(id string) {
 	}
 	ui.Column().Style(workStyle).Children(func() {
 		a.toolbar(d)
+		a.autosaveBanner()
+		a.noticeBanner()
 		ui.Column().Style(contentAreaStyle).Children(func() {
 			ui.DynamicOn(func() int {
 				if d.kindSeg.Get() == 0 {
@@ -536,11 +602,72 @@ func (a *app) editorPane(d *docUI) {
 	})
 }
 
+func (a *app) autosaveBanner() {
+	ui.Show(func() bool { return a.autosaveError.Get() != "" }, func() {
+		ui.Row().Style(bannerStyle, s.Background(dangerSoftBg), s.BorderColor(dangerBorder)).Children(func() {
+			ui.Icon(iconAlert).Style(s.Width(16), s.Height(16), s.TextColor(dangerText), s.NoShrink(true))
+			ui.Column().Style(bannerTextColStyle).Children(func() {
+				ui.Text("No se pudo autoguardar el borrador").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(dangerText))
+				ui.Text(func() string {
+					errText := strings.TrimRight(a.autosaveError.Get(), ".")
+					return errText + ". Tus cambios siguen en esta ventana; no la cierres hasta que se puedan guardar."
+				}).Style(s.FontSize(12), s.TextColor(dangerText))
+			})
+			ui.Button("Reintentar").Label("Reintentar").OnClick(a.retrySaveNow).Style(menuButtonStyle, s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(dangerBorder), s.TextColor(dangerText))
+		})
+	})
+}
+
+func (a *app) noticeBanner() {
+	ui.Show(func() bool { return a.noticeKind.Get() != "" }, func() {
+		isErr := func() bool { return a.noticeKind.Get() == "error" }
+		ui.Row().Style(bannerStyle, s.Dynamic(func() s.Attr {
+			if isErr() {
+				return s.Of(s.Background(dangerSoftBg), s.BorderColor(dangerBorder))
+			}
+			return s.Of(s.Background(warningSoftBg), s.BorderColor(warningBorder))
+		})).Children(func() {
+			ui.Show(isErr, func() {
+				ui.Icon(iconAlert).Style(s.Width(16), s.Height(16), s.TextColor(dangerText), s.NoShrink(true))
+			}, func() {
+				ui.Icon(iconInfo).Style(s.Width(16), s.Height(16), s.TextColor(warningText), s.NoShrink(true))
+			})
+			ui.Column().Style(bannerTextColStyle).Children(func() {
+				ui.Text(func() string { return a.noticeTitle.Get() }).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Dynamic(func() s.Attr {
+					if isErr() {
+						return s.TextColor(dangerText)
+					}
+					return s.TextColor(warningText)
+				}))
+				ui.Show(func() bool { return a.noticeDetail.Get() != "" }, func() {
+					ui.Text(func() string { return a.noticeDetail.Get() }).Style(s.FontSize(12), s.Dynamic(func() s.Attr {
+						if isErr() {
+							return s.TextColor(dangerText)
+						}
+						return s.TextColor(warningText)
+					}))
+				})
+			})
+			ui.Button("").Label("Cerrar aviso").Tooltip("Cerrar aviso").OnClick(a.dismissNotice).Style(closeButtonStyle).Children(func() {
+				ui.Icon(iconClose).Style(s.Width(13), s.Height(13))
+			})
+		})
+	})
+}
+
 func (a *app) previewPane(d *docUI) {
-	ui.ScrollView().Style(previewPaneStyle).Children(func() {
-		ui.Column().Style(previewColumnStyle).Children(func() {
-			ui.DynamicOn(a.fontSize.Get, func(size float32) {
-				preview.Preview(func() string { return d.previewText.Get() }, size).Style(s.Width(s.Fill))
+	ui.Show(func() bool { return strings.TrimSpace(d.previewText.Get()) == "" }, func() {
+		ui.Column().Style(emptyPreviewStyle).Children(func() {
+			ui.Icon(iconFileText).Style(s.Width(30), s.Height(30), s.TextColor(s.Palette.TextMuted))
+			ui.Text("Nada que previsualizar todavía").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text))
+			ui.Text("Escribe algo de Markdown y aparecerá aquí.").Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted))
+		})
+	}, func() {
+		ui.ScrollView().Style(previewPaneStyle).Children(func() {
+			ui.Column().Style(previewColumnStyle).Children(func() {
+				ui.DynamicOn(a.fontSize.Get, func(size float32) {
+					preview.Preview(func() string { return d.previewText.Get() }, size).Style(s.Width(s.Fill))
+				})
 			})
 		})
 	})
@@ -565,14 +692,23 @@ func (a *app) statusBar(d *docUI) {
 			ui.Text("Conflicto: el archivo cambió en el disco").Style(statusTextStyle, s.TextColor(s.Palette.Danger))
 		}, func() {
 			ui.Show(func() bool {
-				return a.autosaved.Get()
+				return a.autosaveError.Get() != ""
 			}, func() {
 				ui.Row().Style(statusItemStyle).Children(func() {
-					ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted))
-					ui.Text("Autoguardado").Style(statusTextStyle)
+					ui.Icon(iconAlert).Style(s.Width(13), s.Height(13), s.TextColor(dangerText))
+					ui.Text("Error al guardar").Style(statusTextStyle, s.TextColor(dangerText))
 				})
 			}, func() {
-				ui.Text("Guardando…").Style(statusTextStyle)
+				ui.Show(func() bool {
+					return a.autosaved.Get()
+				}, func() {
+					ui.Row().Style(statusItemStyle).Children(func() {
+						ui.Icon(iconCheck).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted))
+						ui.Text("Autoguardado").Style(statusTextStyle)
+					})
+				}, func() {
+					ui.Text("Guardando…").Style(statusTextStyle)
+				})
 			})
 		})
 		ui.Text("UTF-8").Style(statusTextStyle)

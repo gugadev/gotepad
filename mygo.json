@@ -8,8 +8,8 @@
   "icon": "resources/icon.png",
   "out": "build",
   "fileAssociations": [
-    { "ext": ["txt"], "name": "Documento de texto", "mimeType": "text/plain" },
-    { "ext": ["md"], "name": "Documento Markdown", "mimeType": "text/markdown" }
+    { "ext": ["txt", "text", "log"], "name": "Documento de texto", "mimeType": "text/plain" },
+    { "ext": ["md", "markdown", "mdown", "mkd"], "name": "Documento Markdown", "mimeType": "text/markdown" }
   ],
   "macos": {
     "minimumSystemVersion": "13.0"

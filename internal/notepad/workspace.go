@@ -80,6 +80,22 @@ func (w *Workspace) ZoomOut() { w.SetFontSize(appearance.ZoomOut(w.prefs.FontSiz
 // ResetFont restores the default font size.
 func (w *Workspace) ResetFont() { w.SetFontSize(appearance.ResetFont()) }
 
+// WordWrap reports whether soft line wrapping is enabled.
+func (w *Workspace) WordWrap() bool { return w.prefs.WordWrap() }
+
+// SetWordWrap turns soft line wrapping on or off.
+func (w *Workspace) SetWordWrap(wrap bool) {
+	w.prefs.NoWordWrap = !wrap
+	w.prefs = w.prefs.Normalized()
+}
+
+// ToggleWordWrap flips soft line wrapping and returns the new value.
+func (w *Workspace) ToggleWordWrap() bool {
+	next := !w.WordWrap()
+	w.SetWordWrap(next)
+	return next
+}
+
 // Docs returns the documents in tab order. The slice is a copy; the
 // documents themselves are the workspace's live documents.
 func (w *Workspace) Docs() []*documents.Document {
@@ -149,9 +165,29 @@ func (w *Workspace) SetActiveIndex(i int) bool {
 	return w.SetActive(w.docs[i].ID)
 }
 
+func (w *Workspace) nextUntitledName() string {
+	for i := 1; ; i++ {
+		name := "Sin título"
+		if i > 1 {
+			name = fmt.Sprintf("Sin título %d", i)
+		}
+		taken := false
+		for _, d := range w.docs {
+			if d.Path == "" && d.Title() == name {
+				taken = true
+				break
+			}
+		}
+		if !taken {
+			return name
+		}
+	}
+}
+
 // NewUntitled appends an empty tab of kind and activates it.
 func (w *Workspace) NewUntitled(kind documents.Kind) *documents.Document {
 	d := documents.CreateUntitled(newID(), kind)
+	d.UntitledName = w.nextUntitledName()
 	w.docs = append(w.docs, d)
 	w.active = d.ID
 	return d
@@ -258,6 +294,7 @@ func (w *Workspace) Close(id string) bool {
 	w.docs = append(w.docs[:i], w.docs[i+1:]...)
 	if len(w.docs) == 0 {
 		d := documents.CreateUntitled(newID(), documents.Text)
+		d.UntitledName = "Sin título"
 		w.docs = []*documents.Document{d}
 		w.active = d.ID
 		return true
@@ -407,6 +444,7 @@ func (w *Workspace) Snapshot() session.State {
 		st.Tabs = append(st.Tabs, session.Tab{
 			ID:           d.ID,
 			Path:         d.Path,
+			UntitledName: d.UntitledName,
 			Kind:         d.Kind,
 			Content:      d.Content,
 			SavedContent: d.SavedContent,
@@ -456,6 +494,7 @@ func (w *Workspace) Restore(st session.State) {
 		d := &documents.Document{
 			ID:           id,
 			Path:         path,
+			UntitledName: tab.UntitledName,
 			Kind:         kind,
 			Content:      tab.Content,
 			SavedContent: tab.SavedContent,

@@ -6,6 +6,7 @@ package documents
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,28 +14,30 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Kind identifies how a document is displayed.
 type Kind string
 
 const (
-	// Text is plain text, .txt.
+	// Text is plain text, .txt/.text/.log.
 	Text Kind = "txt"
-	// Markdown is Markdown with an optional preview, .md.
+	// Markdown is Markdown with an optional preview, .md/.markdown/.mdown/.mkd.
 	Markdown Kind = "md"
 )
 
-// ErrUnsupportedExtension is returned for files that are neither .txt nor
-// .md.
-var ErrUnsupportedExtension = errors.New("extensión no admitida: solo se abren archivos .txt y .md")
+// ErrUnsupportedExtension is returned for files that do not have a supported
+// text or Markdown extension.
+var ErrUnsupportedExtension = errors.New("extensión no admitida: solo se abren archivos de texto o Markdown (.txt, .text, .log, .md, .markdown, .mdown, .mkd)")
 
 // KindForPath returns the document kind for a supported file name.
 func KindForPath(path string) (Kind, bool) {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".txt":
+	case ".txt", ".text", ".log":
 		return Text, true
-	case ".md":
+	case ".md", ".markdown", ".mdown", ".mkd":
 		return Markdown, true
 	default:
 		return "", false
@@ -92,9 +95,12 @@ func DefaultViewMode(kind Kind) ViewMode {
 // Document is one open editor tab. Content is the working draft and
 // SavedContent is the version last read from or written to Path. An
 // untitled document has an empty Path.
+// UntitledName is the fallback name shown on an unsaved tab. When the
+// document has a custom untitled name (such as "Sin título 2"), it is used.
 type Document struct {
 	ID           string `json:"id"`
 	Path         string `json:"path,omitempty"`
+	UntitledName string `json:"untitledName,omitempty"`
 	Kind         Kind   `json:"kind"`
 	Content      string `json:"content"`
 	SavedContent string `json:"savedContent"`
@@ -110,6 +116,9 @@ type Document struct {
 // Title is the name shown on the tab and in the window title.
 func (d *Document) Title() string {
 	if d.Path == "" {
+		if d.UntitledName != "" {
+			return d.UntitledName
+		}
 		return "Sin título"
 	}
 	base := filepath.Base(d.Path)
@@ -136,7 +145,46 @@ func CreateUntitled(id string, kind Kind) *Document {
 	return &Document{ID: id, Kind: kind, ViewMode: DefaultViewMode(kind)}
 }
 
-// Open reads path into a document. Only .txt and .md files are accepted.
+// DecodeTextFile decodes UTF-8 (with or without BOM) and UTF-16 LE/BE with
+// a BOM, matching the Rust/GPUI version and Windows Notepad files. Saving
+// always writes UTF-8 without a BOM.
+func DecodeTextFile(data []byte) (string, error) {
+	if rest, ok := bytes.CutPrefix(data, []byte{0xEF, 0xBB, 0xBF}); ok {
+		if !utf8.Valid(rest) {
+			return "", errors.New("el archivo no es texto UTF-8 válido")
+		}
+		return string(rest), nil
+	}
+	if rest, ok := bytes.CutPrefix(data, []byte{0xFF, 0xFE}); ok {
+		return decodeUTF16(rest, binary.LittleEndian)
+	}
+	if rest, ok := bytes.CutPrefix(data, []byte{0xFE, 0xFF}); ok {
+		return decodeUTF16(rest, binary.BigEndian)
+	}
+	if !utf8.Valid(data) {
+		return "", errors.New("el archivo no es UTF-8 ni UTF-16 con BOM")
+	}
+	return string(data), nil
+}
+
+func decodeUTF16(data []byte, order binary.ByteOrder) (string, error) {
+	if len(data)%2 != 0 {
+		return "", errors.New("el archivo UTF-16 está truncado")
+	}
+	units := make([]uint16, len(data)/2)
+	for i := range units {
+		units[i] = order.Uint16(data[i*2 : i*2+2])
+	}
+	var b strings.Builder
+	for _, r := range utf16.Decode(units) {
+		b.WriteRune(r)
+	}
+	return b.String(), nil
+}
+
+// Open reads path into a document. Only supported text and Markdown files are
+// accepted. UTF-8 (with or without BOM) and UTF-16 LE/BE with BOM are
+// decoded automatically.
 func Open(id, path string) (*Document, error) {
 	kind, ok := KindForPath(path)
 	if !ok {
@@ -146,12 +194,16 @@ func Open(id, path string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
+	text, err := DecodeTextFile(data)
+	if err != nil {
+		return nil, err
+	}
 	return &Document{
 		ID:           id,
 		Path:         path,
 		Kind:         kind,
-		Content:      string(data),
-		SavedContent: string(data),
+		Content:      text,
+		SavedContent: text,
 		DiskHash:     HashBytes(data),
 		ViewMode:     DefaultViewMode(kind),
 	}, nil

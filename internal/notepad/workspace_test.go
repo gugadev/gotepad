@@ -366,4 +366,29 @@ func TestAppearanceMethods(t *testing.T) {
 	if w.Prefs().Mode != appearance.Dark || w.Prefs().FontSize != appearance.DefaultFontSize {
 		t.Fatalf("prefs = %+v", w.Prefs())
 	}
+	if !w.WordWrap() {
+		t.Fatal("default WordWrap = false, want true")
+	}
+	if got := w.ToggleWordWrap(); got || w.WordWrap() {
+		t.Fatalf("ToggleWordWrap = %v, WordWrap = %v", got, w.WordWrap())
+	}
+	w.SetWordWrap(true)
+	if !w.WordWrap() {
+		t.Fatal("SetWordWrap(true) did not enable wrap")
+	}
+}
+
+func TestUniqueUntitledNames(t *testing.T) {
+	w := New(appearance.Default())
+	a := w.Active()
+	b := w.NewUntitled(documents.Text)
+	c := w.NewUntitled(documents.Markdown)
+	if a.Title() != "Sin título" || b.Title() != "Sin título 2" || c.Title() != "Sin título 3" {
+		t.Fatalf("titles = (%q, %q, %q)", a.Title(), b.Title(), c.Title())
+	}
+	w.Close(b.ID)
+	d := w.NewUntitled(documents.Text)
+	if d.Title() != "Sin título 2" {
+		t.Fatalf("reused title = %q, want Sin título 2", d.Title())
+	}
 }

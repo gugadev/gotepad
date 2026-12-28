@@ -83,6 +83,8 @@ func (a *app) buildMenu() *mygo.Menu {
 				{Label: "Solo vista previa", Click: func(*mygo.MenuItem, *mygo.Window) { a.setActiveViewMode(documents.ViewPreview) }},
 			}},
 			mygo.Separator(),
+			{Label: "Ajuste de línea", Accelerator: "Alt+Z", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleWordWrap() }},
+			mygo.Separator(),
 			{Label: "Aumentar tamaño de fuente", Accelerator: "CmdOrCtrl+Plus", Click: func(*mygo.MenuItem, *mygo.Window) { a.zoomIn() }},
 			{Label: "Reducir tamaño de fuente", Accelerator: "CmdOrCtrl+-", Click: func(*mygo.MenuItem, *mygo.Window) { a.zoomOut() }},
 			{Label: "Restablecer tamaño de fuente", Accelerator: "CmdOrCtrl+0", Click: func(*mygo.MenuItem, *mygo.Window) { a.resetFont() }},
@@ -97,15 +99,15 @@ func (a *app) buildMenu() *mygo.Menu {
 func (a *app) createWindow() {
 	a.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:           a.windowTitle(),
-		Width:           1100,
-		Height:          760,
+		Width:           960,
+		Height:          640,
 		MinWidth:        640,
 		MinHeight:       420,
 		StateKey:        "main",
 		TitleBarStyle:   mygo.TitleBarHidden,
 		TitleBarHeight:  titleBarHeight,
 		AutoHideMenuBar: true,
-		BackgroundColor: "light-dark(#ffffff, #272727)",
+		BackgroundColor: "light-dark(#f9f9f9, #272727)",
 		Content:         ui.View(a.view),
 	})
 	if len(a.iconPNG) > 0 {
@@ -114,7 +116,9 @@ func (a *app) createWindow() {
 		}
 	}
 	a.win.OnClose(func(e *mygo.CloseEvent) {
-		a.flushSession()
+		if !a.flushSession() {
+			e.PreventDefault()
+		}
 	})
 }
 
@@ -191,16 +195,8 @@ func main() {
 		log.Fatal(err)
 	}
 	store := session.NewStore(dataDir)
-	st, err := store.Load()
-	if err != nil {
-		log.Printf("notepad-go: se ignoró la sesión anterior: %v", err)
-		if backup, berr := store.BackupCorrupt(); berr == nil {
-			log.Printf("notepad-go: sesión anterior conservada en %s", backup)
-		} else if !os.IsNotExist(berr) {
-			log.Printf("notepad-go: no se pudo conservar la sesión dañada: %v", berr)
-		}
-		st = session.State{}
-	}
+	rec := store.LoadLatest()
+	st := rec.State
 
 	ws := notepad.New(appearance.Default())
 	ws.Restore(st)
@@ -209,6 +205,13 @@ func main() {
 		mygo.Theme.SetSource(themeSource(mode))
 	})
 	a.iconPNG = iconPNG
+	if len(rec.Warnings) > 0 {
+		title := "No se pudo recuperar el borrador anterior"
+		if len(st.Tabs) > 0 {
+			title = "Se recuperó una copia de seguridad del borrador"
+		}
+		a.showNotice("warning", title, strings.Join(rec.Warnings, " ")+" Los archivos se conservan en "+dataDir+".")
+	}
 	// Apply the saved appearance before the first window is created so it
 	// opens already in the right theme.
 	mygo.Theme.SetSource(themeSource(ws.Prefs().Mode))

@@ -138,3 +138,40 @@ func TestSaveIsAtomicAndKeepsOldFileOnBadTarget(t *testing.T) {
 		t.Fatalf("old session damaged: %+v, %v", got, err)
 	}
 }
+
+func TestLoadLatestRecoversFromBackup(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	if err := store.Save(State{Tabs: []Tab{{ID: "a", Kind: documents.Text, Content: "primera"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(State{Tabs: []Tab{{ID: "a", Kind: documents.Text, Content: "segunda"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := store.LoadLatest()
+	if len(rec.Warnings) != 0 || len(rec.State.Tabs) != 1 || rec.State.Tabs[0].Content != "segunda" {
+		t.Fatalf("LoadLatest clean = %+v", rec)
+	}
+
+	// Corrupt the main session file; LoadLatest must recover the backup.
+	if err := os.WriteFile(store.Path, []byte("basura"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec = store.LoadLatest()
+	if len(rec.Warnings) == 0 || len(rec.State.Tabs) != 1 || rec.State.Tabs[0].Content != "primera" {
+		t.Fatalf("LoadLatest recovery = %+v", rec)
+	}
+
+	// Saving again must NOT overwrite the valid backup with the corrupt main file.
+	if err := store.Save(State{Tabs: []Tab{{ID: "a", Kind: documents.Text, Content: "tercera"}}}); err != nil {
+		t.Fatal(err)
+	}
+	bakData, err := os.ReadFile(store.BackupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bakData), "primera") {
+		t.Fatalf("backup was overwritten by corrupt main file: %s", string(bakData))
+	}
+}

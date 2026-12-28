@@ -49,12 +49,18 @@ type app struct {
 	ctx   *ui.Context
 	docs  map[string]*docUI
 
-	rev          *ui.Signal[int]
-	activeIndex  *ui.Signal[int]
-	fontSize     *ui.Signal[float32]
-	themeMode    *ui.Signal[string]
-	splitPercent *ui.Signal[float32]
-	autosaved    *ui.Signal[bool]
+	rev           *ui.Signal[int]
+	activeIndex   *ui.Signal[int]
+	fontSize      *ui.Signal[float32]
+	wordWrap      *ui.Signal[bool]
+	themeMode     *ui.Signal[string]
+	splitPercent  *ui.Signal[float32]
+	autosaved     *ui.Signal[bool]
+	autosaveError *ui.Signal[string]
+
+	noticeKind   *ui.Signal[string]
+	noticeTitle  *ui.Signal[string]
+	noticeDetail *ui.Signal[string]
 
 	closeOpen    *ui.Signal[bool]
 	closeTitle   *ui.Signal[string]
@@ -96,9 +102,14 @@ func newApp(ws *notepad.Workspace, store *session.Store, applyTheme func(appeara
 		rev:              ui.NewSignal(0),
 		activeIndex:      ui.NewSignal(ws.ActiveIndex()),
 		fontSize:         ui.NewSignal(prefs.FontSize),
+		wordWrap:         ui.NewSignal(prefs.WordWrap()),
 		themeMode:        ui.NewSignal(string(prefs.Mode)),
 		splitPercent:     ui.NewSignal[float32](50),
 		autosaved:        ui.NewSignal(true),
+		autosaveError:    ui.NewSignal(""),
+		noticeKind:       ui.NewSignal(""),
+		noticeTitle:      ui.NewSignal(""),
+		noticeDetail:     ui.NewSignal(""),
 		closeOpen:        ui.NewSignal(false),
 		closeTitle:       ui.NewSignal(""),
 		closeMessage:     ui.NewSignal(""),
@@ -134,16 +145,16 @@ func newApp(ws *notepad.Workspace, store *session.Store, applyTheme func(appeara
 
 func openFilters() []mygo.FileFilter {
 	return []mygo.FileFilter{
-		{Name: "Documentos de texto y Markdown", Extensions: []string{"txt", "md"}},
-		{Name: "Texto sin formato (*.txt)", Extensions: []string{"txt"}},
-		{Name: "Markdown (*.md)", Extensions: []string{"md"}},
+		{Name: "Documentos de texto y Markdown", Extensions: []string{"txt", "text", "log", "md", "markdown", "mdown", "mkd"}},
+		{Name: "Texto sin formato (*.txt, *.text, *.log)", Extensions: []string{"txt", "text", "log"}},
+		{Name: "Markdown (*.md, *.markdown)", Extensions: []string{"md", "markdown", "mdown", "mkd"}},
 	}
 }
 
 func saveFilters() []mygo.FileFilter {
 	return []mygo.FileFilter{
-		{Name: "Texto sin formato (*.txt)", Extensions: []string{"txt"}},
-		{Name: "Markdown (*.md)", Extensions: []string{"md"}},
+		{Name: "Texto sin formato (*.txt)", Extensions: []string{"txt", "text", "log"}},
+		{Name: "Markdown (*.md)", Extensions: []string{"md", "markdown", "mdown", "mkd"}},
 	}
 }
 
@@ -158,7 +169,7 @@ func (a *app) ensureUIDoc(core *documents.Document) *docUI {
 	st := &editor.State{
 		Buffer:         buf,
 		Font:           editor.Font{Size: a.ws.Prefs().FontSize},
-		SoftWrap:       true,
+		SoftWrap:       a.ws.WordWrap(),
 		LineNumbers:    editor.LineNumbersOff,
 		NoFolding:      true,
 		NoStickyScroll: true,
@@ -236,7 +247,8 @@ func (a *app) updateWindowTitle() {
 }
 
 // flushSession persists all valid buffers and the session state immediately.
-func (a *app) flushSession() {
+// It returns true when the session is synced to disk (or no store is configured).
+func (a *app) flushSession() bool {
 	if a.saveCancel != nil {
 		a.saveCancel()
 		a.saveCancel = nil
@@ -244,14 +256,34 @@ func (a *app) flushSession() {
 	a.syncBuffersToWorkspace()
 	if a.store == nil {
 		a.autosaved.Set(true)
-		return
+		a.autosaveError.Set("")
+		return true
 	}
 	if err := a.store.Save(a.ws.Snapshot()); err != nil {
 		log.Printf("notepad-go: no se pudo guardar la sesión: %v", err)
 		a.autosaved.Set(false)
-		return
+		a.autosaveError.Set(err.Error())
+		return false
 	}
 	a.autosaved.Set(true)
+	a.autosaveError.Set("")
+	return true
+}
+
+func (a *app) retrySaveNow() {
+	a.saveNow()
+}
+
+func (a *app) showNotice(kind, title, detail string) {
+	a.noticeKind.Set(kind)
+	a.noticeTitle.Set(title)
+	a.noticeDetail.Set(detail)
+}
+
+func (a *app) dismissNotice() {
+	a.noticeKind.Set("")
+	a.noticeTitle.Set("")
+	a.noticeDetail.Set("")
 }
 
 func (a *app) scheduleAutosave() {
@@ -345,6 +377,24 @@ func (a *app) setFontSize(size float32) {
 func (a *app) zoomIn()    { a.setFontSize(appearance.ZoomIn(a.fontSize.Peek())) }
 func (a *app) zoomOut()   { a.setFontSize(appearance.ZoomOut(a.fontSize.Peek())) }
 func (a *app) resetFont() { a.setFontSize(appearance.ResetFont()) }
+
+func (a *app) setWordWrap(wrap bool) {
+	if a.ws.WordWrap() == wrap && a.wordWrap.Peek() == wrap {
+		return
+	}
+	a.ws.SetWordWrap(wrap)
+	a.wordWrap.Set(wrap)
+	for _, d := range a.docs {
+		d.st.SoftWrap = wrap
+		d.st.Refresh()
+	}
+	a.touch()
+	a.saveNow()
+}
+
+func (a *app) toggleWordWrap() {
+	a.setWordWrap(!a.ws.WordWrap())
+}
 
 func (a *app) syncMenuTheme(mode appearance.Mode) {
 	for m, item := range a.themeItems {

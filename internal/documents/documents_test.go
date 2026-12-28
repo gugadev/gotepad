@@ -18,7 +18,11 @@ func TestKindForPath(t *testing.T) {
 		{"notes.TXT", Text, true},
 		{"readme.md", Markdown, true},
 		{"README.MD", Markdown, true},
-		{"notes.markdown", "", false},
+		{"notes.markdown", Markdown, true},
+		{"notes.mdown", Markdown, true},
+		{"notes.mkd", Markdown, true},
+		{"notes.text", Text, true},
+		{"notes.log", Text, true},
 		{"notes", "", false},
 		{"notes.docx", "", false},
 	}
@@ -131,5 +135,38 @@ func TestWriteFileAtomicFailedTargetKeepsOldFile(t *testing.T) {
 		if e.Name() != "nota.txt" && e.Name() != "bloqueado" {
 			t.Errorf("leftover temp file: %s", e.Name())
 		}
+	}
+}
+
+func TestDecodeTextFile(t *testing.T) {
+	// Plain UTF-8
+	got, err := DecodeTextFile([]byte("hola mundo"))
+	if err != nil || got != "hola mundo" {
+		t.Fatalf("utf8 = (%q, %v)", got, err)
+	}
+	// UTF-8 with BOM
+	got, err = DecodeTextFile([]byte{0xEF, 0xBB, 0xBF, 'o', 'l', 'a'})
+	if err != nil || got != "ola" {
+		t.Fatalf("utf8 bom = (%q, %v)", got, err)
+	}
+	// UTF-16 LE with BOM: "café"
+	le := []byte{0xFF, 0xFE, 'c', 0, 'a', 0, 'f', 0, 0xE9, 0}
+	got, err = DecodeTextFile(le)
+	if err != nil || got != "café" {
+		t.Fatalf("utf16 le = (%q, %v)", got, err)
+	}
+	// UTF-16 BE with BOM: "café"
+	be := []byte{0xFE, 0xFF, 0, 'c', 0, 'a', 0, 'f', 0, 0xE9}
+	got, err = DecodeTextFile(be)
+	if err != nil || got != "café" {
+		t.Fatalf("utf16 be = (%q, %v)", got, err)
+	}
+	// Truncated UTF-16
+	if _, err := DecodeTextFile([]byte{0xFF, 0xFE, 'A'}); err == nil {
+		t.Fatal("truncated UTF-16 should error")
+	}
+	// Invalid UTF-8
+	if _, err := DecodeTextFile([]byte{0xC3, 0x28}); err == nil {
+		t.Fatal("invalid UTF-8 should error")
 	}
 }
