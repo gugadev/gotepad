@@ -310,7 +310,7 @@ func themeLabel(m appearance.Mode) string {
 func (a *app) view() {
 	c := ui.Current()
 	a.ctx = c
-	c.SetMenuPresentation(ui.PopoverMenus)
+	c.SetMenuPresentation(ui.SystemMenus)
 	a.applyUITheme(a.ws.Prefs().Mode)
 
 	ui.Watch(a.themeMode.Get, func(mode string, _ string) {

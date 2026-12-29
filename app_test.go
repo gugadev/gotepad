@@ -159,10 +159,8 @@ func (e *testEnv) clickViewMenu(t *testing.T, labels ...string) {
 	if err := e.tt.Click("Ver"); err != nil {
 		t.Fatalf("open Ver menu: %v (texts %q)", err, e.tt.Texts())
 	}
-	for _, label := range labels {
-		if err := e.tt.Click(label); err != nil {
-			t.Fatalf("menu item %q: %v (texts %q)", label, err, e.tt.Texts())
-		}
+	if err := e.tt.ChooseMenuItem(labels...); err != nil {
+		t.Fatalf("menu item %q: %v", labels, err)
 	}
 }
 
