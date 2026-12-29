@@ -120,6 +120,8 @@ func (a *app) createWindow() {
 			e.PreventDefault()
 		}
 	})
+	a.deferMessages = false
+	a.flushPendingMessages()
 }
 
 func (a *app) openFromSystem(path string) {
@@ -236,7 +238,9 @@ func main() {
 	})
 
 	// Files passed on the command line open before the window is built so
-	// its title and tabs already show them.
+	// its title and tabs already show them. Defer native error dialogs until
+	// the window is ready and App.Run has started.
+	a.deferMessages = true
 	a.openInitialArgs(os.Args[1:], false)
 
 	mygo.App.WhenReady(func() {

@@ -62,21 +62,12 @@ type app struct {
 	noticeTitle  *ui.Signal[string]
 	noticeDetail *ui.Signal[string]
 
-	closeOpen    *ui.Signal[bool]
-	closeTitle   *ui.Signal[string]
-	closeMessage *ui.Signal[string]
-
-	conflictOpen    *ui.Signal[bool]
-	conflictMessage *ui.Signal[string]
-
-	errorOpen   *ui.Signal[bool]
-	errorTitle  *ui.Signal[string]
-	errorDetail *ui.Signal[string]
-
 	// Main-thread-only dialog context.
 	pendingCloseID   string
 	closeAfterSaveID string
 	conflictDocID    string
+	deferMessages    bool
+	pendingMessages  []messageRequest
 
 	saveCancel func()
 
@@ -84,13 +75,20 @@ type app struct {
 	// the native UI's dark/light mode). Nil in headless tests.
 	applySystemTheme func(appearance.Mode)
 
-	// File choosers are fields so tests can supply deterministic paths.
-	openChooser func() ([]string, error)
-	saveChooser func(defaultPath string) (string, error)
+	// File choosers and message dialogs are fields so tests can supply
+	// deterministic answers without blocking on a native window.
+	openChooser   func() ([]string, error)
+	saveChooser   func(defaultPath string) (string, error)
+	messageDialog func(mygo.MessageOptions) (mygo.MessageResult, error)
 
 	menu       *mygo.Menu
 	themeItems map[appearance.Mode]*mygo.MenuItem
 	iconPNG    []byte
+}
+
+type messageRequest struct {
+	opts     mygo.MessageOptions
+	onResult func(mygo.MessageResult, error)
 }
 
 func newApp(ws *notepad.Workspace, store *session.Store, applyTheme func(appearance.Mode)) *app {
@@ -110,14 +108,6 @@ func newApp(ws *notepad.Workspace, store *session.Store, applyTheme func(appeara
 		noticeKind:       ui.NewSignal(""),
 		noticeTitle:      ui.NewSignal(""),
 		noticeDetail:     ui.NewSignal(""),
-		closeOpen:        ui.NewSignal(false),
-		closeTitle:       ui.NewSignal(""),
-		closeMessage:     ui.NewSignal(""),
-		conflictOpen:     ui.NewSignal(false),
-		conflictMessage:  ui.NewSignal(""),
-		errorOpen:        ui.NewSignal(false),
-		errorTitle:       ui.NewSignal(""),
-		errorDetail:      ui.NewSignal(""),
 		applySystemTheme: applyTheme,
 		themeItems:       make(map[appearance.Mode]*mygo.MenuItem),
 	}
@@ -139,6 +129,9 @@ func newApp(ws *notepad.Workspace, store *session.Store, applyTheme func(appeara
 			DefaultPath: defaultPath,
 			Filters:     saveFilters(),
 		})
+	}
+	a.messageDialog = func(opts mygo.MessageOptions) (mygo.MessageResult, error) {
+		return mygo.Dialog.Message(opts)
 	}
 	return a
 }
@@ -495,9 +488,30 @@ func (a *app) closeTabFromTabs(index int) {
 
 func (a *app) openClosePrompt(d *documents.Document) {
 	a.pendingCloseID = d.ID
-	a.closeTitle.Set(fmt.Sprintf("¿Guardar cambios en “%s”?", d.Title()))
-	a.closeMessage.Set("Si descartas los cambios se perderán. Si guardas, se escribirán en el archivo.")
-	a.closeOpen.Set(true)
+	a.showMessage(mygo.MessageOptions{
+		Type:               mygo.MessageWarning,
+		Title:              "Bloc de notas",
+		Message:            fmt.Sprintf("¿Guardar cambios en “%s”?", d.Title()),
+		Detail:             "Si descartas los cambios se perderán. Si guardas, se escribirán en el archivo.",
+		Buttons:            []string{"Guardar", "Descartar", "Cancelar"},
+		DefaultButton:      0,
+		CancelButton:       2,
+		DestructiveButtons: []int{1},
+	}, func(res mygo.MessageResult, err error) {
+		if err != nil {
+			a.cancelClose()
+			a.showError("No se pudo mostrar el diálogo", err.Error())
+			return
+		}
+		switch res.Button {
+		case 0:
+			a.savePendingClose()
+		case 1:
+			a.discardClose()
+		default:
+			a.cancelClose()
+		}
+	})
 }
 
 func (a *app) cancelClose() {
@@ -596,9 +610,8 @@ func (a *app) saveDoc(id string) {
 	case errors.Is(err, notepad.ErrConflict):
 		core.Conflict = true
 		a.conflictDocID = id
-		a.conflictMessage.Set(fmt.Sprintf("“%s” cambió en el disco después de abrirlo. Tu borrador se conservó; elige cómo continuar.", core.Title()))
-		a.conflictOpen.Set(true)
 		a.touch()
+		a.showConflictPrompt(core)
 	default:
 		a.closeAfterSaveID = ""
 		a.pendingCloseID = ""
@@ -744,10 +757,80 @@ func (a *app) openDialog() {
 	}()
 }
 
+func (a *app) showConflictPrompt(core *documents.Document) {
+	a.showMessage(mygo.MessageOptions{
+		Type:               mygo.MessageWarning,
+		Title:              "Bloc de notas",
+		Message:            "El archivo cambió en otro programa",
+		Detail:             fmt.Sprintf("“%s” cambió en el disco después de abrirlo. Tu borrador se conservó; elige cómo continuar.", core.Title()),
+		Buttons:            []string{"Guardar como…", "Sobrescribir", "Cancelar"},
+		DefaultButton:      0,
+		CancelButton:       2,
+		DestructiveButtons: []int{1},
+	}, func(res mygo.MessageResult, err error) {
+		if err != nil {
+			a.cancelConflict()
+			a.showError("No se pudo mostrar el diálogo", err.Error())
+			return
+		}
+		switch res.Button {
+		case 0:
+			a.conflictSaveAs()
+		case 1:
+			a.conflictOverwrite()
+		default:
+			a.cancelConflict()
+		}
+	})
+}
+
+func (a *app) showMessage(opts mygo.MessageOptions, onResult func(mygo.MessageResult, error)) {
+	if a.deferMessages {
+		a.pendingMessages = append(a.pendingMessages, messageRequest{opts: opts, onResult: onResult})
+		return
+	}
+	opts.Parent = a.win
+	show := a.messageDialog
+	if show == nil {
+		return
+	}
+	done := func(res mygo.MessageResult, err error) {
+		if onResult != nil {
+			onResult(res, err)
+		}
+	}
+	if a.win == nil {
+		res, err := show(opts)
+		done(res, err)
+		return
+	}
+	go func() {
+		res, err := show(opts)
+		a.dispatch(func() { done(res, err) })
+	}()
+}
+
+func (a *app) flushPendingMessages() {
+	if len(a.pendingMessages) == 0 {
+		return
+	}
+	pending := a.pendingMessages
+	a.pendingMessages = nil
+	for _, req := range pending {
+		a.showMessage(req.opts, req.onResult)
+	}
+}
+
 func (a *app) showError(title, detail string) {
-	a.errorTitle.Set(title)
-	a.errorDetail.Set(detail)
-	a.errorOpen.Set(true)
+	a.showMessage(mygo.MessageOptions{
+		Type:          mygo.MessageError,
+		Title:         "Bloc de notas",
+		Message:       title,
+		Detail:        detail,
+		Buttons:       []string{"Aceptar"},
+		DefaultButton: 0,
+		CancelButton:  0,
+	}, nil)
 }
 
 // refreshConflicts runs when the window becomes active again, marking

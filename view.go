@@ -345,7 +345,6 @@ func (a *app) view() {
 			a.workArea(id)
 		})
 	})
-	a.dialogs()
 }
 
 func (a *app) titleBar() {
@@ -724,26 +723,4 @@ func (a *app) statusBar(d *docUI) {
 			return fmt.Sprintf("%.0f %%", pct)
 		}).Style(statusTextStyle)
 	})
-}
-
-func (a *app) dialogs() {
-	ui.AlertDialog(a.closeOpen,
-		func() string { return a.closeTitle.Get() },
-		func() string { return a.closeMessage.Get() },
-		ui.AlertButton{Label: "Cancelar", OnClick: a.cancelClose},
-		ui.AlertButton{Label: "Descartar", Destructive: true, OnClick: a.discardClose},
-		ui.AlertButton{Label: "Guardar", OnClick: a.savePendingClose},
-	)
-	ui.AlertDialog(a.conflictOpen,
-		"El archivo cambió en otro programa",
-		func() string { return a.conflictMessage.Get() },
-		ui.AlertButton{Label: "Cancelar", OnClick: a.cancelConflict},
-		ui.AlertButton{Label: "Guardar como…", OnClick: a.conflictSaveAs},
-		ui.AlertButton{Label: "Sobrescribir", Destructive: true, OnClick: a.conflictOverwrite},
-	)
-	ui.AlertDialog(a.errorOpen,
-		func() string { return a.errorTitle.Get() },
-		func() string { return a.errorDetail.Get() },
-		ui.AlertButton{Label: "Aceptar"},
-	)
 }

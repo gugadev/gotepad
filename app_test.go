@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"notepad-go/internal/appearance"
@@ -16,12 +17,15 @@ import (
 )
 
 type testEnv struct {
-	app   *app
-	ws    *notepad.Workspace
-	store *session.Store
-	dir   string
-	tt    *ui.Tester
-	theme []appearance.Mode
+	app        *app
+	ws         *notepad.Workspace
+	store      *session.Store
+	dir        string
+	tt         *ui.Tester
+	theme      []appearance.Mode
+	lastMsg    mygo.MessageOptions
+	msgCount   int
+	nextButton int
 }
 
 func newTestEnv(t *testing.T, ws *notepad.Workspace) *testEnv {
@@ -32,8 +36,24 @@ func newTestEnv(t *testing.T, ws *notepad.Workspace) *testEnv {
 	env.app = newApp(ws, store, func(m appearance.Mode) {
 		env.theme = append(env.theme, m)
 	})
+	env.app.messageDialog = func(opts mygo.MessageOptions) (mygo.MessageResult, error) {
+		env.lastMsg = opts
+		env.msgCount++
+		return mygo.MessageResult{Button: env.nextButton}, nil
+	}
 	env.tt = ui.NewTester(env.app.view, 1000, 700)
 	return env
+}
+
+func (e *testEnv) replyButton(t *testing.T, label string) int {
+	t.Helper()
+	for i, b := range e.lastMsg.Buttons {
+		if b == label {
+			return i
+		}
+	}
+	t.Fatalf("button %q not found in %q", label, e.lastMsg.Buttons)
+	return -1
 }
 
 func newDefaultEnv(t *testing.T) *testEnv {
@@ -331,17 +351,18 @@ func TestDirtyClosePromptCancelAndDiscard(t *testing.T) {
 	e := newDefaultEnv(t)
 	e.focusEditor(t)
 	e.typeText("borrador")
+
+	e.nextButton = 2 // Cancelar
 	e.closeTabUI(t, "Sin título")
-	if !e.tt.HasText("¿Guardar cambios en “Sin título”?") {
-		t.Fatalf("close prompt not shown: %q", e.tt.Texts())
+	if e.msgCount != 1 {
+		t.Fatalf("expected 1 native dialog, got %d", e.msgCount)
 	}
-	if e.ws.Len() != 1 {
-		t.Fatal("dirty tab closed before the user answered")
+	if e.lastMsg.Type != mygo.MessageWarning || e.lastMsg.Message != "¿Guardar cambios en “Sin título”?" {
+		t.Fatalf("unexpected close dialog: %+v", e.lastMsg)
 	}
-	if err := e.tt.Click("Cancelar"); err != nil {
-		t.Fatal(err)
+	if e.replyButton(t, "Guardar") != 0 || e.replyButton(t, "Descartar") != 1 || e.replyButton(t, "Cancelar") != 2 {
+		t.Fatalf("unexpected buttons: %q", e.lastMsg.Buttons)
 	}
-	e.tt.Frame()
 	if e.ws.Len() != 1 || e.ws.Active().Content != "borrador" {
 		t.Fatalf("cancel lost the draft: len=%d content=%q", e.ws.Len(), e.ws.Active().Content)
 	}
@@ -349,11 +370,11 @@ func TestDirtyClosePromptCancelAndDiscard(t *testing.T) {
 		t.Errorf("active tab index after cancel = %d", e.app.activeIndex.Peek())
 	}
 
+	e.nextButton = 1 // Descartar
 	e.closeTabUI(t, "Sin título")
-	if err := e.tt.Click("Descartar"); err != nil {
-		t.Fatal(err)
+	if e.msgCount != 2 {
+		t.Fatalf("expected 2 native dialogs, got %d", e.msgCount)
 	}
-	e.tt.Frame()
 	if e.ws.Len() != 1 || e.ws.Active().Content != "" {
 		t.Fatalf("discard left: len=%d content=%q", e.ws.Len(), e.ws.Active().Content)
 	}
@@ -378,11 +399,11 @@ func TestClosePromptSavesToExistingFile(t *testing.T) {
 	e := newTestEnv(t, ws)
 	e.focusEditor(t)
 	e.typeText(" mundo")
+	e.nextButton = 0 // Guardar
 	e.closeTabUI(t, "nota.txt")
-	if err := e.tt.Click("Guardar"); err != nil {
-		t.Fatalf("click Guardar: %v (%q)", err, e.tt.Texts())
+	if e.msgCount != 1 {
+		t.Fatalf("expected 1 native dialog, got %d", e.msgCount)
 	}
-	e.tt.Frame()
 	if got := readFileString(t, path); got != "hola mundo" {
 		t.Fatalf("saved file = %q", got)
 	}
@@ -414,16 +435,17 @@ func TestConflictDialogKeepsDraftThenOverwrites(t *testing.T) {
 	if !e.tt.HasText("Conflicto") {
 		t.Fatalf("conflict status not shown: %q", e.tt.Texts())
 	}
+
+	// Canceling leaves both the external file and the draft untouched.
+	e.nextButton = 2 // Cancelar
 	e.app.saveActive()
 	e.tt.Frame()
-	if !e.tt.HasText("El archivo cambió en otro programa") {
-		t.Fatalf("conflict dialog not shown: %q", e.tt.Texts())
+	if e.msgCount != 1 || e.lastMsg.Message != "El archivo cambió en otro programa" {
+		t.Fatalf("conflict dialog not shown: count=%d msg=%+v", e.msgCount, e.lastMsg)
 	}
-	// Canceling leaves both the external file and the draft untouched.
-	if err := e.tt.Click("Cancelar"); err != nil {
-		t.Fatal(err)
+	if e.replyButton(t, "Guardar como…") != 0 || e.replyButton(t, "Sobrescribir") != 1 || e.replyButton(t, "Cancelar") != 2 {
+		t.Fatalf("unexpected conflict buttons: %q", e.lastMsg.Buttons)
 	}
-	e.tt.Frame()
 	if got := readFileString(t, path); got != "externo" {
 		t.Fatalf("external file overwritten on cancel: %q", got)
 	}
@@ -431,12 +453,12 @@ func TestConflictDialogKeepsDraftThenOverwrites(t *testing.T) {
 		t.Fatalf("draft lost: %+v", e.ws.Active())
 	}
 
+	e.nextButton = 1 // Sobrescribir
 	e.app.saveActive()
 	e.tt.Frame()
-	if err := e.tt.Click("Sobrescribir"); err != nil {
-		t.Fatal(err)
+	if e.msgCount != 2 {
+		t.Fatalf("expected 2 native dialogs, got %d", e.msgCount)
 	}
-	e.tt.Frame()
 	if got := readFileString(t, path); got != "original mío" {
 		t.Fatalf("overwrite wrote %q", got)
 	}
@@ -488,13 +510,12 @@ func TestInvalidExtensionShowsErrorDialog(t *testing.T) {
 	e := newDefaultEnv(t)
 	e.app.finishSaveAs(e.ws.ActiveID(), filepath.Join(e.dir, "archivo.rtf"))
 	e.tt.Frame()
-	if !e.tt.HasText("Extensión no admitida") {
-		t.Fatalf("error dialog not shown: %q", e.tt.Texts())
+	if e.msgCount != 1 || e.lastMsg.Type != mygo.MessageError || e.lastMsg.Message != "Extensión no admitida" {
+		t.Fatalf("error dialog not shown: count=%d msg=%+v", e.msgCount, e.lastMsg)
 	}
-	if err := e.tt.Click("Aceptar"); err != nil {
-		t.Fatal(err)
+	if e.replyButton(t, "Aceptar") != 0 {
+		t.Fatalf("unexpected error dialog buttons: %q", e.lastMsg.Buttons)
 	}
-	e.tt.Frame()
 	if e.ws.Active().Path != "" {
 		t.Fatalf("document adopted invalid path: %q", e.ws.Active().Path)
 	}
